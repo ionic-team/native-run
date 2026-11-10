@@ -5,7 +5,7 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import * as split2 from 'split2';
-import * as through2 from 'through2';
+import { Transform } from 'stream';
 
 import {
   ERR_ALREADY_RUNNING,
@@ -74,20 +74,22 @@ export async function spawnEmulator(sdk: SDK, avd: AVD, port: number): Promise<v
       (err) => reject(err),
     );
 
-    const eventParser = through2((chunk: string, enc, cb) => {
-      const line = chunk.toString();
+    const eventParser = new Transform({
+      transform: (chunk: string, enc, cb) => {
+        const line = chunk.toString();
 
-      debug('Android Emulator: %O', line);
-      const event = parseEmulatorOutput(line);
-      if (event === EmulatorEvent.AlreadyRunning) {
-        reject(new EmulatorException(`Emulator already running with AVD [${avd.id}]`, ERR_ALREADY_RUNNING));
-      } else if (event === EmulatorEvent.UnknownAVD) {
-        reject(new EmulatorException(`Unknown AVD name [${avd.id}]`, ERR_UNKNOWN_AVD));
-      } else if (event === EmulatorEvent.AVDHomeNotFound) {
-        reject(new EmulatorException(`Emulator cannot find AVD home`, ERR_AVD_HOME_NOT_FOUND));
-      }
+        debug('Android Emulator: %O', line);
+        const event = parseEmulatorOutput(line);
+        if (event === EmulatorEvent.AlreadyRunning) {
+          reject(new EmulatorException(`Emulator already running with AVD [${avd.id}]`, ERR_ALREADY_RUNNING));
+        } else if (event === EmulatorEvent.UnknownAVD) {
+          reject(new EmulatorException(`Unknown AVD name [${avd.id}]`, ERR_UNKNOWN_AVD));
+        } else if (event === EmulatorEvent.AVDHomeNotFound) {
+          reject(new EmulatorException(`Emulator cannot find AVD home`, ERR_AVD_HOME_NOT_FOUND));
+        }
 
-      cb();
+        cb();
+      },
     });
 
     const stdoutStream = p.stdout.pipe(split2());
@@ -199,37 +201,39 @@ export async function getAVDFromEmulator(emulator: Device, avds: readonly AVD[])
     });
 
     sock.pipe(split2()).pipe(
-      through2((chunk: string, enc, cb) => {
-        const line = chunk.toString();
+      new Transform({
+        transform: (chunk: string, enc, cb) => {
+          const line = chunk.toString();
 
-        debug('Android Console: %O', line);
+          debug('Android Console: %O', line);
 
-        if (stage === Stage.Initial && line.includes('Authentication required')) {
-          stage = Stage.Auth;
-        } else if (stage === Stage.Auth && line.trim() === 'OK') {
-          readAuthFile.then(
-            (token) => sock.write(`auth ${token}\n`, 'utf8'),
-            (err) => reject(err),
-          );
-          stage = Stage.AuthSuccess;
-        } else if (stage === Stage.AuthSuccess && line.trim() === 'OK') {
-          sock.write('avd name\n', 'utf8');
-          stage = Stage.Response;
-        } else if (stage === Stage.Response) {
-          const avdId = line.trim();
-          const avd = avds.find((avd) => avd.id === avdId);
+          if (stage === Stage.Initial && line.includes('Authentication required')) {
+            stage = Stage.Auth;
+          } else if (stage === Stage.Auth && line.trim() === 'OK') {
+            readAuthFile.then(
+              (token) => sock.write(`auth ${token}\n`, 'utf8'),
+              (err) => reject(err),
+            );
+            stage = Stage.AuthSuccess;
+          } else if (stage === Stage.AuthSuccess && line.trim() === 'OK') {
+            sock.write('avd name\n', 'utf8');
+            stage = Stage.Response;
+          } else if (stage === Stage.Response) {
+            const avdId = line.trim();
+            const avd = avds.find((avd) => avd.id === avdId);
 
-          if (avd) {
-            resolve(avd);
-          } else {
-            reject(new EmulatorException(`Unknown AVD name [${avdId}]`, ERR_UNKNOWN_AVD));
+            if (avd) {
+              resolve(avd);
+            } else {
+              reject(new EmulatorException(`Unknown AVD name [${avdId}]`, ERR_UNKNOWN_AVD));
+            }
+
+            stage = Stage.Complete;
+            cleanup();
           }
 
-          stage = Stage.Complete;
-          cleanup();
-        }
-
-        cb();
+          cb();
+        },
       }),
     );
   });
