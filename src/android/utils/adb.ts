@@ -3,7 +3,7 @@ import * as Debug from 'debug';
 import * as os from 'os';
 import * as path from 'path';
 import * as split2 from 'split2';
-import * as through2 from 'through2';
+import { Transform } from 'stream';
 
 import {
   ADBException,
@@ -188,27 +188,29 @@ export async function installApk(sdk: SDK, device: Device, apk: string): Promise
     });
 
     p.stderr.pipe(split2()).pipe(
-      through2((chunk, enc, cb) => {
-        const line = chunk.toString();
+      new Transform({
+        transform: (chunk, enc, cb) => {
+          const line = chunk.toString();
 
-        debug('adb install: %O', line);
-        const event = parseAdbInstallOutput(line);
+          debug('adb install: %O', line);
+          const event = parseAdbInstallOutput(line);
 
-        if (event === ADBEvent.IncompatibleUpdateFailure) {
-          reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_INCOMPATIBLE_UPDATE));
-        } else if (event === ADBEvent.NewerVersionOnDeviceFailure) {
-          reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_VERSION_DOWNGRADE));
-        } else if (event === ADBEvent.NewerSdkRequiredOnDeviceFailure) {
-          reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_MIN_SDK_VERSION));
-        } else if (event === ADBEvent.NoCertificates) {
-          reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_NO_CERTIFICATES));
-        } else if (event === ADBEvent.NotEnoughSpace) {
-          reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_NOT_ENOUGH_SPACE));
-        } else if (event === ADBEvent.DeviceOffline) {
-          reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_DEVICE_OFFLINE));
-        }
+          if (event === ADBEvent.IncompatibleUpdateFailure) {
+            reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_INCOMPATIBLE_UPDATE));
+          } else if (event === ADBEvent.NewerVersionOnDeviceFailure) {
+            reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_VERSION_DOWNGRADE));
+          } else if (event === ADBEvent.NewerSdkRequiredOnDeviceFailure) {
+            reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_MIN_SDK_VERSION));
+          } else if (event === ADBEvent.NoCertificates) {
+            reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_NO_CERTIFICATES));
+          } else if (event === ADBEvent.NotEnoughSpace) {
+            reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_NOT_ENOUGH_SPACE));
+          } else if (event === ADBEvent.DeviceOffline) {
+            reject(new ADBException(`Encountered adb error: ${ADBEvent[event]}.`, ERR_DEVICE_OFFLINE));
+          }
 
-        cb();
+          cb();
+        },
       }),
     );
   });
