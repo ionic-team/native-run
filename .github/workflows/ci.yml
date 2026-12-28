@@ -20,6 +20,7 @@ jobs:
     strategy:
       matrix:
         node:
+          - 26.x
           - 24.x
           - 22.x
     steps:
