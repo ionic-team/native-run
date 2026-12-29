@@ -1,3 +1,15 @@
+# [3.0.0](https://github.com/ionic-team/native-run/compare/v2.1.0...v3.0.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* require Node.js 22 or later ([#414](https://github.com/ionic-team/native-run/issues/414)) ([4cadd83](https://github.com/ionic-team/native-run/commit/4cadd83b6132a0009df3938b199c7daee7536006))
+
+
+### BREAKING CHANGES
+
+* native-run now requires Node.js 22 or later.
+
 # [2.1.0](https://github.com/ionic-team/native-run/compare/v2.0.3...v2.1.0) (2026-11-02)
 
 
