@@ -33,7 +33,7 @@ export interface UsbmuxdDeviceResponse {
 }
 
 export interface UsbmuxdPairRecordResponse {
-  PairRecordData: Buffer;
+  PairRecordData: Buffer | Uint8Array;
 }
 
 export interface UsbmuxdPairRecord {
@@ -136,14 +136,16 @@ export class UsbmuxdClient extends ServiceClient<UsbmuxProtocolClient> {
     });
 
     if (isUsbmuxdPairRecordResponse(resp)) {
+      // plist >= 4 parses <data> as a Uint8Array instead of a Buffer
+      const data = Buffer.from(resp.PairRecordData);
       // the pair record can be created as a binary plist
       const BPLIST_MAGIC = Buffer.from('bplist00');
-      if (BPLIST_MAGIC.compare(resp.PairRecordData, 0, 8) === 0) {
+      if (BPLIST_MAGIC.compare(data, 0, 8) === 0) {
         debug('Binary plist pair record detected.');
         const bplistParser = await import('bplist-parser');
-        return bplistParser.parseBuffer(resp.PairRecordData)[0];
+        return bplistParser.parseBuffer(data)[0];
       } else {
-        return plist.parse(resp.PairRecordData.toString()) as any; // TODO: type guard
+        return plist.parse(data.toString()) as any; // TODO: type guard
       }
     } else {
       throw new ResponseError(`There was an error reading pair record for udid: ${udid}`, resp);
